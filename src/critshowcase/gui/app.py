@@ -16,16 +16,16 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from types import TracebackType
 
-from critshowcase import package_version
+from critshowcase import l10n, package_version
 from critshowcase.cookies import CookieError, CookieStore
 from critshowcase.download import RELEASES
 from critshowcase.gui import theme
 from critshowcase.gui.theme import px
 from critshowcase.gui.tutorial import TutorialWindow
 from critshowcase.job import JobResult, default_output, run_job
+from critshowcase.l10n import tr
 from critshowcase.render import Progress
 
-TITLE = "CRITShowCase 出片工具"
 POLL_MS = 100
 DOTS_MS = 500
 
@@ -44,17 +44,20 @@ class App:
         self.source = tk.StringVar()
         self.output = tk.StringVar()
         self.refresh = tk.BooleanVar()
-        self.status = tk.StringVar(value="選擇影片專案後，按「開始出片」。")
+        self.status = tk.StringVar()
+        self.language = tk.StringVar(value=l10n.current())
+        # 紀錄的每一行（時間、內容、顏色）；切換語言重建畫面時要放回去
+        self.log_lines: list[tuple[str, str, str | None]] = []
         self.percent = tk.StringVar()
         self.cookie_status = tk.StringVar()
         theme.apply(root)
         theme.set_icon(root)
-        root.title(TITLE)
         root.geometry(f"{px(720)}x{px(700)}")
-        root.minsize(px(600), px(600))
+        root.minsize(px(680), px(640))
         root.protocol("WM_DELETE_WINDOW", self._close)
         root.report_callback_exception = self._report_error  # type: ignore[method-assign]
         self._build()
+        self._set_status("app.ready")
         if source:
             self._set_source(Path(source))
         self._update_controls()
@@ -67,6 +70,7 @@ class App:
     # ---- 版面 ----
 
     def _build(self) -> None:
+        self.root.title(tr("app.title"))
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(1, weight=1)
         self._build_header()
@@ -74,18 +78,18 @@ class App:
         frame.grid(row=1, column=0, sticky="nsew")
         frame.columnconfigure(0, weight=1)
 
-        files = self._card(frame, 0, "檔案")
+        files = self._card(frame, 0, tr("app.files"))
         files.columnconfigure(1, weight=1)
-        ttk.Label(files, text="影片專案", style="Card.TLabel").grid(row=0, column=0, sticky="w", padx=(0, px(12)))
+        ttk.Label(files, text=tr("app.project"), style="Card.TLabel").grid(row=0, column=0, sticky="w", padx=(0, px(12)))
         ttk.Entry(files, textvariable=self.source, state="readonly").grid(row=0, column=1, sticky="ew")
-        self.choose_source = ttk.Button(files, text="選擇…", command=self._choose_source)
+        self.choose_source = ttk.Button(files, text=tr("app.choose"), command=self._choose_source)
         self.choose_source.grid(row=0, column=2, padx=(px(8), 0))
-        ttk.Label(files, text="網頁匯出的 zip 或 project.json；也可以把 zip 拖到程式圖示上打開。", style="CardMuted.TLabel").grid(
+        ttk.Label(files, text=tr("app.projectHint"), style="CardMuted.TLabel").grid(
             row=1, column=1, columnspan=2, sticky="w", pady=(px(4), px(10))
         )
-        ttk.Label(files, text="輸出 mp4", style="Card.TLabel").grid(row=2, column=0, sticky="w", padx=(0, px(12)))
+        ttk.Label(files, text=tr("app.output"), style="Card.TLabel").grid(row=2, column=0, sticky="w", padx=(0, px(12)))
         ttk.Entry(files, textvariable=self.output, state="readonly").grid(row=2, column=1, sticky="ew")
-        self.choose_output = ttk.Button(files, text="另存為…", command=self._choose_output)
+        self.choose_output = ttk.Button(files, text=tr("app.saveAs"), command=self._choose_output)
         self.choose_output.grid(row=2, column=2, padx=(px(8), 0))
 
         cookies = self._card(frame, 1, "YouTube cookies")
@@ -95,20 +99,20 @@ class App:
         self.cookie_dot = ttk.Label(status, text="●", style="Off.TLabel")
         self.cookie_dot.grid(row=0, column=0, padx=(0, px(6)))
         ttk.Label(status, textvariable=self.cookie_status, style="Card.TLabel").grid(row=0, column=1, sticky="w")
-        self.import_cookies = ttk.Button(cookies, text="匯入 cookies.txt…", command=self._import_cookies)
+        self.import_cookies = ttk.Button(cookies, text=tr("app.importCookies"), command=self._import_cookies)
         self.import_cookies.grid(row=1, column=0, sticky="w", pady=(px(10), 0))
-        self.clear_cookies = ttk.Button(cookies, text="清除", command=self._clear_cookies)
+        self.clear_cookies = ttk.Button(cookies, text=tr("app.clearCookies"), command=self._clear_cookies)
         self.clear_cookies.grid(row=1, column=1, padx=(px(8), 0), pady=(px(10), 0))
-        ttk.Button(cookies, text="怎麼匯出 cookies？", style="Link.TButton", command=self._show_tutorial).grid(
+        ttk.Button(cookies, text=tr("app.howToExport"), style="Link.TButton", command=self._show_tutorial).grid(
             row=1, column=3, sticky="e", pady=(px(10), 0)
         )
 
         actions = ttk.Frame(frame)
         actions.grid(row=2, column=0, sticky="ew", pady=(px(14), 0))
         actions.columnconfigure(0, weight=1)
-        self.refresh_box = ttk.Checkbutton(actions, text="不用快取，所有片段重新下載", variable=self.refresh)
+        self.refresh_box = ttk.Checkbutton(actions, text=tr("app.refresh"), variable=self.refresh)
         self.refresh_box.grid(row=0, column=0, sticky="w")
-        self.start = ttk.Button(actions, text="開始出片", style="Accent.TButton", command=self._start)
+        self.start = ttk.Button(actions, text=tr("app.start"), style="Accent.TButton", command=self._start)
         self.start.grid(row=0, column=1, sticky="e")
 
         progress = ttk.Frame(frame)
@@ -152,8 +156,8 @@ class App:
         bottom.columnconfigure(0, weight=1)
         versions = f"critshowcase {package_version('critshowcase')}　·　yt-dlp {package_version('yt-dlp')}"
         ttk.Label(bottom, text=versions, style="Muted.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Button(bottom, text="複製紀錄", command=self._copy_log).grid(row=0, column=1, padx=(px(8), 0))
-        self.open_folder = ttk.Button(bottom, text="開啟資料夾", command=self._open_folder)
+        ttk.Button(bottom, text=tr("app.copyLog"), command=self._copy_log).grid(row=0, column=1, padx=(px(8), 0))
+        self.open_folder = ttk.Button(bottom, text=tr("app.openFolder"), command=self._open_folder)
         self.open_folder.grid(row=0, column=2, padx=(px(8), 0))
 
     def _build_header(self) -> None:
@@ -161,9 +165,41 @@ class App:
         header.grid(row=0, column=0, sticky="ew")
         ttk.Label(header, image=theme.wordmark(self.root), style="Title.TLabel").grid(row=0, column=0, rowspan=2, sticky="w")
         ttk.Frame(header, style="Divider.TFrame", width=1).grid(row=0, column=1, rowspan=2, sticky="ns", padx=px(16))
-        ttk.Label(header, text="ShowCase 出片工具", style="Title.TLabel").grid(row=0, column=2, sticky="sw")
-        ttk.Label(header, text="把網頁匯出的 B50 影片專案合成 mp4", style="Subtitle.TLabel").grid(row=1, column=2, sticky="nw")
+        ttk.Label(header, text=tr("app.headerTitle"), style="Title.TLabel").grid(row=0, column=2, sticky="sw")
+        ttk.Label(header, text=tr("app.headerSubtitle"), style="Subtitle.TLabel").grid(row=1, column=2, sticky="nw")
+        header.columnconfigure(3, weight=1)
+        self.language_button = ttk.Menubutton(header, text=l10n.LANGUAGES[l10n.current()], style="Header.TMenubutton")
+        self.language_button.grid(row=0, column=3, rowspan=2, sticky="e", padx=(px(12), 0))
+        menu = tk.Menu(self.language_button, tearoff=False)
+        for code, name in l10n.LANGUAGES.items():
+            menu.add_radiobutton(label=name, value=code, variable=self.language, command=self._choose_language)
+        self.language_button.configure(menu=menu)
         theme.trail(self.root, px(3)).grid(row=0, column=0, sticky="sew")
+
+    def _choose_language(self) -> None:
+        # 換語言會把整個畫面（包含這個選單）重建，等選單收起來再做
+        self.root.after_idle(self._change_language, self.language.get())
+
+    def _change_language(self, language: str) -> None:
+        if self.worker is not None or language == l10n.current():
+            return
+        l10n.use(language)
+        # 和匯入的 cookies 放在同一個使用者資料夾
+        l10n.save(language, self.cookie_store.folder)
+        tutorial_open = self.tutorial is not None and self.tutorial.exists()
+        done, steps = self.progress.cget("value"), self.progress.cget("maximum")
+        for child in self.root.winfo_children():
+            child.destroy()
+        theme.apply(self.root)
+        self._build()
+        self.progress.configure(value=done, maximum=steps)
+        for line in self.log_lines:
+            self._insert_log(*line)
+        self._set_status(*self.status_message)
+        self._update_controls()
+        self.language_button.focus_set()
+        if tutorial_open:
+            self._show_tutorial()
 
     def _card(self, parent: ttk.Frame, row: int, title: str) -> ttk.Frame:
         """白底卡片：標題在上，回傳放內容的 frame。"""
@@ -175,17 +211,22 @@ class App:
         body.grid(row=1, column=0, sticky="ew")
         return body
 
+    def _set_status(self, key: str, values: dict[str, object] | None = None) -> None:
+        """沒有在出片時的狀態文字；記住 key，切換語言時才換得了。"""
+        self.status_message: tuple[str, dict[str, object] | None] = (key, values)
+        self.status.set(tr(key, **(values or {})))
+
     def _update_controls(self) -> None:
         busy = self.worker is not None
         state = "disabled" if busy else "normal"
-        for widget in (self.choose_source, self.choose_output, self.refresh_box, self.import_cookies):
+        for widget in (self.choose_source, self.choose_output, self.refresh_box, self.import_cookies, self.language_button):
             widget.configure(state=state)
         imported = self.cookie_store.current()
         self.clear_cookies.configure(state="normal" if not busy and imported else "disabled")
         if imported:
-            self.cookie_status.set(f"已匯入（{imported.imported_at:%Y-%m-%d %H:%M}），出片時會使用。")
+            self.cookie_status.set(tr("app.cookiesImported", time=f"{imported.imported_at:%Y-%m-%d %H:%M}"))
         else:
-            self.cookie_status.set("未匯入。出片前請先匯入，YouTube 才不會擋下載。")
+            self.cookie_status.set(tr("app.cookiesMissing"))
         self.cookie_dot.configure(style="Ok.TLabel" if imported else "Off.TLabel")
         self.start.configure(state="normal" if not busy and self.source.get() else "disabled")
         self.open_folder.configure(state="normal" if not busy and self.last_output else "disabled")
@@ -195,8 +236,8 @@ class App:
     def _choose_source(self) -> None:
         path = filedialog.askopenfilename(
             parent=self.root,
-            title="選擇影片專案",
-            filetypes=[("影片專案", "*.zip *.json"), ("所有檔案", "*.*")],
+            title=tr("dialog.chooseProject"),
+            filetypes=[(tr("dialog.projectFiles"), "*.zip *.json"), (tr("dialog.allFiles"), "*.*")],
         )
         if path:
             self._set_source(Path(path))
@@ -209,7 +250,7 @@ class App:
     def _open_documents(self, *paths: str) -> None:
         """拖了好幾個檔案時只取第一個；出片中不換影片專案。"""
         if self.worker is not None:
-            messagebox.showinfo(TITLE, "出片中不能換影片專案，請等這次出片結束。", parent=self.root)
+            messagebox.showinfo(tr("app.title"), tr("dialog.busyProject"), parent=self.root)
             return
         if paths:
             self._set_source(Path(paths[0]))
@@ -220,9 +261,9 @@ class App:
         current = Path(self.output.get()) if self.output.get() else None
         path = filedialog.asksaveasfilename(
             parent=self.root,
-            title="輸出 mp4",
+            title=tr("app.output"),
             defaultextension=".mp4",
-            filetypes=[("mp4 影片", "*.mp4")],
+            filetypes=[(tr("dialog.mp4Files"), "*.mp4")],
             initialdir=str(current.parent) if current else None,
             initialfile=current.name if current else None,
         )
@@ -236,34 +277,29 @@ class App:
         parent = parent or self.root
         # 教學視窗裡也有匯入按鈕；出片中不換 cookies
         if self.worker is not None:
-            messagebox.showinfo(TITLE, "出片中不能匯入 cookies，請等這次出片結束。", parent=parent)
+            messagebox.showinfo(tr("app.title"), tr("cookies.busy"), parent=parent)
             return
         path = filedialog.askopenfilename(
             parent=parent,
-            title="選擇匯出的 cookies.txt",
-            filetypes=[("cookies.txt", "*.txt"), ("所有檔案", "*.*")],
+            title=tr("dialog.chooseCookies"),
+            filetypes=[("cookies.txt", "*.txt"), (tr("dialog.allFiles"), "*.*")],
         )
         if not path:
             return
         try:
             self.cookie_store.import_file(Path(path))
         except CookieError as error:
-            messagebox.showerror(TITLE, f"沒有匯入：{error}", parent=parent)
+            messagebox.showerror(tr("app.title"), tr("cookies.notImported", error=error), parent=parent)
             return
         self._update_controls()
-        self._log("已匯入 cookies。")
-        messagebox.showinfo(
-            TITLE,
-            "已匯入 cookies，之後出片都會使用。\n\n"
-            f"原本的 {Path(path).name} 可以刪掉了：cookies 等於你的 YouTube 登入狀態，不要留在下載資料夾或傳給別人。",
-            parent=parent,
-        )
+        self._log(tr("cookies.importedLog"))
+        messagebox.showinfo(tr("app.title"), tr("cookies.imported", name=Path(path).name), parent=parent)
 
     def _clear_cookies(self) -> None:
-        if messagebox.askyesno(TITLE, "要刪除匯入的 cookies 嗎？", parent=self.root):
+        if messagebox.askyesno(tr("app.title"), tr("cookies.confirmClear"), parent=self.root):
             self.cookie_store.clear()
             self._update_controls()
-            self._log("已清除 cookies。")
+            self._log(tr("cookies.clearedLog"))
 
     def _show_tutorial(self) -> None:
         if self.tutorial is None or not self.tutorial.exists():
@@ -272,15 +308,8 @@ class App:
 
     def _blocked_message(self, error: str, used_cookies: bool) -> str:
         if used_cookies:
-            return (
-                "用了匯入的 cookies，YouTube 仍然要求登入驗證，或 cookies 讀不了：cookies 可能已經失效。\n"
-                "請重新匯出 cookies.txt、匯入後再出片一次。\n\n"
-                f"詳細原因：{error}"
-            )
-        return (
-            "YouTube 要求登入驗證，沒有匯入 cookies 無法下載。\n"
-            "請先用瀏覽器擴充功能匯出 YouTube 的 cookies.txt，按「匯入 cookies.txt…」匯入後再出片一次。"
-        )
+            return tr("cookies.blockedWithCookies", error=error)
+        return tr("cookies.blocked")
 
     # ---- 出片 ----
 
@@ -289,8 +318,8 @@ class App:
         self.last_output = None
         self.progress.configure(value=0, maximum=1)
         self.percent.set("0%")
-        self._log(f"開始出片：{source}")
-        self.status.set("準備中…")
+        self._log(tr("run.started", path=source))
+        self._set_status("run.preparing")
         imported = self.cookie_store.current()
         self.used_cookies = imported is not None
         args = (source, output, imported.path if imported else None, self.refresh.get())
@@ -304,7 +333,7 @@ class App:
         try:
             result = run_job(source, output, cookies=cookies, refresh=refresh, progress=self.events.put)
         except Exception as error:  # 沒預料到的錯誤也要回報，不然視窗會一直停在出片中
-            result = JobResult(error=f"發生沒有預料到的錯誤：{error!r}")
+            result = JobResult(error=tr("run.unexpected", error=repr(error)))
         self.events.put(result)
 
     def _poll(self) -> None:
@@ -331,7 +360,7 @@ class App:
             self._animate_dots(0)
 
     def _animate_dots(self, count: int) -> None:
-        self.status.set("輸出 mp4" + "." * (count % 4))
+        self.status.set(tr("progress.join") + "." * (count % 4))
         self.dots_job = self.root.after(DOTS_MS, self._animate_dots, count + 1)
 
     def _finish(self, result: JobResult) -> None:
@@ -342,15 +371,15 @@ class App:
         if result.error is not None:
             # 被要求登入驗證時，原本的訊息教的是命令列選項；GUI 改說匯入 cookies
             message = self._blocked_message(result.error, self.used_cookies) if result.blocked else result.error
-            self.status.set("沒有輸出")
+            self._set_status("run.noOutput")
             self.percent.set("")
-            self._log(f"沒有輸出：{message}", "error")
+            self._log(tr("run.noOutputLog", message=message), "error")
             self._update_controls()
             if not result.blocked:
-                messagebox.showerror(TITLE, message, parent=self.root)
+                messagebox.showerror(tr("app.title"), message, parent=self.root)
             elif messagebox.askyesno(
-                TITLE,
-                message + "\n\n要打開匯出 cookies 的教學嗎？",
+                tr("app.title"),
+                message + "\n\n" + tr("cookies.openTutorial"),
                 icon="error",
                 parent=self.root,
             ):
@@ -360,34 +389,35 @@ class App:
         self.last_output = result.output
         self.progress.configure(value=self.progress.cget("maximum"))
         self.percent.set("100%")
-        self.status.set(f"完成：{result.output.name}")
-        self._log(f"完成：{result.output}", "success")
+        self._set_status("progress.done", {"path": result.output.name})
+        self._log(tr("progress.done", path=result.output), "success")
         self._update_controls()
         if not result.failures:
-            messagebox.showinfo(TITLE, f"完成！\n{result.output}", parent=self.root)
+            messagebox.showinfo(tr("app.title"), tr("run.finished", path=result.output), parent=self.root)
             return
-        lines = [f"第 {f.position} 段  {f.youtube_id}  {f.reason}" for f in result.failures]
-        self._log(f"有 {len(result.failures)} 個片段下載失敗，這些段落改成靜態畫面：", "error")
+        lines = [tr("failure.line", position=f.position, id=f.youtube_id, reason=f.reason) for f in result.failures]
+        self._log(tr("failure.heading", count=len(result.failures)), "error")
         for line in lines:
             self._log(f"  {line}", "error")
-        summary = (
-            f"影片輸出了，但有 {len(result.failures)} 個片段下載失敗，這些段落改成靜態畫面：\n\n"
-            + "\n".join(lines)
-            + "\n\n可以回 CRITShowCase 頁面換掉這些片段，重新匯出後再出一次。"
-        )
+        summary = "\n\n".join([tr("run.partial", count=len(result.failures)), "\n".join(lines), tr("run.replaceClips")])
         if result.update_hint:
             self._log(result.update_hint)
-            if messagebox.askyesno(TITLE, f"{summary}\n\n{result.update_hint}\n\n要打開下載頁面嗎？", icon="warning", parent=self.root):
+            if messagebox.askyesno(tr("app.title"), "\n\n".join([summary, result.update_hint, tr("run.openReleases")]), icon="warning", parent=self.root):
                 webbrowser.open(RELEASES)
             return
-        messagebox.showwarning(TITLE, summary, parent=self.root)
+        messagebox.showwarning(tr("app.title"), summary, parent=self.root)
 
     # ---- 其他 ----
 
     def _log(self, line: str, tag: str | None = None) -> None:
         """tag："error" 或 "success"，換顏色。"""
+        entry = (f"{datetime.now():%H:%M:%S}", line, tag)
+        self.log_lines.append(entry)
+        self._insert_log(*entry)
+
+    def _insert_log(self, time: str, line: str, tag: str | None) -> None:
         self.log.configure(state="normal")
-        self.log.insert("end", f"{datetime.now():%H:%M:%S}  ", "time")
+        self.log.insert("end", f"{time}  ", "time")
         self.log.insert("end", line + "\n", tag or ())
         self.log.see("end")
         self.log.configure(state="disabled")
@@ -408,13 +438,13 @@ class App:
 
     def _report_error(self, kind: type[BaseException], error: BaseException, traceback: TracebackType | None) -> None:
         """按鈕的處理出錯時（例如匯入 cookies 時資料夾沒有寫入權限）：Tk 預設印到 stderr，打包版的 GUI 看不到。"""
-        self._log(f"發生錯誤：{error!r}", "error")
-        messagebox.showerror(TITLE, f"發生錯誤：{error}", parent=self.root)
+        self._log(tr("run.error", error=repr(error)), "error")
+        messagebox.showerror(tr("app.title"), tr("run.error", error=error), parent=self.root)
 
     def _close(self) -> None:
         if self.worker is not None and not messagebox.askyesno(
-            TITLE,
-            "影片還沒輸出完成，確定要關閉嗎？\n已經下載好的片段會留在快取，下次不必重新下載。",
+            tr("app.title"),
+            tr("run.confirmClose"),
             icon="warning",
             parent=self.root,
         ):

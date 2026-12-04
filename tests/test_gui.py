@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from critshowcase import gui
+from critshowcase import gui, l10n
 
 
 def new_tk():
@@ -50,13 +50,52 @@ def test_document_opened_from_finder_becomes_the_project(root, make_project, tmp
     assert str(app.start.cget("state")) == "normal"
 
 
-def test_cookie_tutorial_uses_command_key_on_macos():
+@pytest.mark.parametrize("language", l10n.LANGUAGES)
+def test_cookie_tutorial_uses_command_key_on_macos(language):
     from critshowcase.gui.tutorial import BROWSERS, steps
 
+    l10n.use(language)
     for browser in BROWSERS:
         text = "".join(steps(browser, platform="darwin"))
         assert "Ctrl+" not in text
         assert "Cmd+Shift+" in text
+
+
+def test_switching_language_rebuilds_the_window_and_keeps_its_state(root, make_project, tmp_path):
+    from critshowcase.cookies import CookieStore
+    from critshowcase.gui.app import App
+
+    project = make_project([])
+    app = App(root, source=project, cookie_store=CookieStore(tmp_path / "userdata"))
+    app._log("critlog-log-line", "error")
+    app._show_tutorial()
+
+    app._change_language("ja")
+    root.update_idletasks()
+
+    assert str(app.start.cget("text")) == "動画を作成"
+    assert root.title() == "CRITShowCase 動画作成ツール"
+    assert "動画を作成" in app.status.get()
+    assert app.source.get() == str(project) and str(app.start.cget("state")) == "normal"
+    assert "critlog-log-line" in app.log.get("1.0", "end")
+    assert app.tutorial.exists()
+    assert (tmp_path / "userdata" / l10n.FILENAME).read_text(encoding="utf-8") == "ja"
+
+
+def test_language_is_locked_while_rendering(root, make_project, tmp_path):
+    import threading
+
+    from critshowcase.cookies import CookieStore
+    from critshowcase.gui.app import App
+
+    app = App(root, cookie_store=CookieStore(tmp_path / "userdata"))
+    app.worker = threading.Thread()
+    app._update_controls()
+
+    app._change_language("ja")
+
+    assert str(app.language_button.cget("state")) == "disabled"
+    assert l10n.current() == "zh"
 
 
 def test_theme_fonts_outlive_apply(root):

@@ -44,6 +44,10 @@ YouTube 常常改版。很多片段突然下載失敗時，先下載最新版：
 
 ## 使用方式
 
+### 介面語言
+
+有繁體中文、English、日本語、한국어。第一次打開時跟著系統語言，之後可以在視窗右上角切換，選擇會記住（命令列版也會跟著換）。出片中不能切換。
+
 ### 第一次使用：匯入 YouTube cookies
 
 YouTube 常常要求證明你不是機器人，沒有 cookies 時下載很容易被擋。出片前請先匯入你的 YouTube cookies：
@@ -123,6 +127,7 @@ critshowcase critlog-chunithm-b50-video.zip
 
 - 輸入可以是網頁匯出的 zip，或解開後的 `project.json`。
 - Windows 上的 Edge／Chrome 開著時會鎖住 cookie 資料庫，要完全關閉（包含背景程序）才讀得到；Firefox 沒有這個問題。
+- 環境變數 `CRITSHOWCASE_LANG` 可以指定語言：`zh`、`en`、`ja`、`ko`。
 - 命令列不會使用 GUI 匯入的 cookies，要自己加 `--cookies` 或 `--cookies-from-browser`。
 
 | 結束碼 | 意思 |
@@ -162,6 +167,7 @@ python -m venv .venv
 測試會實際呼叫 ffmpeg（要先裝好），不會連上 YouTube。
 
 - 各模組的用途寫在 `src/critshowcase` 每個檔案開頭的說明。
+- 介面文字放在 `src/critshowcase/l10n`，一種語言一個檔。改了繁中就要一起改另外三種，測試會比對。
 - 建置免安裝版、簽章與發布流程見 [docs/building.md](docs/building.md)。
 - 歡迎開 Issue 或 Pull Request。修改行為時請一併補上測試。
 

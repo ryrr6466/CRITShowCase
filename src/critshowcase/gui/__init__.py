@@ -8,30 +8,28 @@ import os
 import sys
 from pathlib import Path
 
+from critshowcase import l10n
+from critshowcase.l10n import tr
+
 # 免安裝版的煙霧測試用：視窗開起來後自己關掉，確認 exe 帶齊了 Tcl／Tk、建得出視窗
 SMOKE_ENV = "CRITSHOWCASE_GUI_SMOKE"
 SMOKE_MS = 1000
-
-NO_TKINTER = (
-    "critshowcase-gui：這個 Python 沒有 tkinter，打不開視窗。\n"
-    "Linux 請安裝 python3-tk（例如 sudo apt install python3-tk）；macOS 請改用 python.org 的安裝程式裝 Python。\n"
-    "也可以改用命令列：critshowcase <影片專案 zip>"
-)
 
 
 def main(argv: list[str] | None = None) -> int:
     """第一個參數（拖到 exe 圖示上的檔案）預先填入影片專案。"""
     args = sys.argv[1:] if argv is None else argv
+    l10n.setup()
     try:
         import tkinter
     except ImportError:
-        _error(NO_TKINTER)
+        _error(tr("gui.noTkinter"))
         return 1
     _dpi_aware()
     try:
         root = tkinter.Tk()
     except tkinter.TclError as error:
-        _error(f"critshowcase-gui：打不開視窗：{error}")
+        _error(tr("gui.noWindow", error=error))
         return 1
     from critshowcase.gui.app import App
 

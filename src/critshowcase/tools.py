@@ -10,6 +10,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from critshowcase.l10n import tr
+
 
 def is_frozen() -> bool:
     """是不是打包成 exe 執行。"""
@@ -31,5 +33,5 @@ def missing_hint(name: str, pip_hint: str) -> str:
     if not is_frozen():
         return pip_hint
     if sys.platform == "darwin":
-        return f"CRITShowCase.app 不完整，找不到 {name}。請重新下載、解壓，不要更動 app 裡面的檔案。"
-    return f"critshowcase 安裝不完整，找不到 {name}。請重新解壓下載的 zip，整個資料夾一起使用（不要只複製 critshowcase.exe）。"
+        return tr("tool.incompleteMac", name=name)
+    return tr("tool.incomplete", name=name)

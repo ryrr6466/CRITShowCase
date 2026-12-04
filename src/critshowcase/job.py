@@ -14,6 +14,7 @@ from critshowcase import tools
 from critshowcase.cache import CachedDownloader, default_cache_dir
 from critshowcase.download import RELEASES, DownloadBlocked, Downloader, YtDlpDownloader
 from critshowcase.ffmpeg import RenderError, ToolMissing
+from critshowcase.l10n import tr
 from critshowcase.project import ProjectError, load_project
 from critshowcase.render import Failure, Progress, render
 
@@ -21,8 +22,6 @@ EXIT_OK = 0
 EXIT_ERROR = 1
 # 影片輸出了，但有片段下載失敗、改成靜態畫面
 EXIT_PARTIAL = 3
-
-UPDATE_HINT = f"所有片段都下載失敗，可能是 YouTube 改版了。請到 {RELEASES} 下載最新版 critshowcase 後再試。"
 
 
 @dataclass
@@ -64,7 +63,7 @@ def run_job(
     source = Path(source)
     output = Path(output) if output else default_output(source)
     if not source.is_file():
-        return JobResult(error=f"找不到檔案 {source}")
+        return JobResult(error=tr("job.sourceMissing", path=source))
     try:
         with tempfile.TemporaryDirectory(prefix="critshowcase-") as tmp:
             project = load_project(source, workdir=Path(tmp) / "project")
@@ -81,5 +80,5 @@ def run_job(
         return JobResult(error=str(error))
     result = JobResult(output=output, failures=report.failures)
     if tools.is_frozen() and report.failures and len(report.failures) == sum(1 for segment in project.segments if segment.clip):
-        result.update_hint = UPDATE_HINT
+        result.update_hint = tr("job.updateHint", url=RELEASES)
     return result

@@ -8,9 +8,9 @@ from typing import Protocol
 
 from critshowcase import tools
 from critshowcase.ffmpeg import ToolMissing
+from critshowcase.l10n import tr
 from critshowcase.project import Clip
 
-YT_DLP_HINT = "找不到 yt-dlp。請執行 pip install -U \"yt-dlp[default]\" 後再試。"
 RELEASES = "https://github.com/ryrr6466/CRITShowCase/releases"
 # pip 版讓 yt-dlp 自己從 PATH 找 JS 執行環境（解 YouTube 驗證題用）；Deno 或 Node 有一個就好
 JS_RUNTIMES_ON_PATH: dict[str, dict[str, str]] = {"deno": {}, "node": {}}
@@ -71,7 +71,7 @@ class YtDlpDownloader:
         try:
             import yt_dlp  # noqa: F401
         except ImportError as error:
-            raise ToolMissing(tools.missing_hint("yt-dlp", YT_DLP_HINT)) from error
+            raise ToolMissing(tools.missing_hint("yt-dlp", tr("tool.ytDlpHint"))) from error
         self.verbose = verbose
         self.uses_cookies = bool(cookies_from_browser or cookies)
         self.cookie_file = cookies
@@ -113,7 +113,7 @@ class YtDlpDownloader:
         downloads = (info or {}).get("requested_downloads") or []
         path = Path(downloads[0]["filepath"]) if downloads else None
         if path is None or not path.is_file():
-            raise DownloadError("下載完成但找不到檔案")
+            raise DownloadError(tr("failure.fileMissing"))
         return path
 
 
@@ -150,28 +150,24 @@ def _check_cookie_file(path: Path, verbose: bool) -> None:
     from yt_dlp.utils import YoutubeDLError
 
     if not Path(path).is_file():
-        raise DownloadBlocked(f"找不到 cookies 檔：{path}")
+        raise DownloadBlocked(tr("blocked.cookieFileMissing", path=path))
     try:
         with YoutubeDL({"cookiefile": str(path), "logger": _YtDlpLogger(verbose), **_tool_options()}) as ydl:
             ydl.cookiejar
     except (YoutubeDLError, OSError) as error:
-        raise DownloadBlocked(f"讀不了 cookies 檔 {path}：{_clean(str(error))}。請確認是 Netscape 格式的 cookies.txt。") from error
+        raise DownloadBlocked(tr("blocked.cookieFileUnreadable", path=path, detail=_clean(str(error)))) from error
 
 
 def _cookie_hint(browser: str, message: str) -> str:
     if "could not copy chrome cookie database" in message.lower():
-        return (
-            f"讀不到 {browser} 的 cookies：Windows 上的 Edge／Chrome 開著時會鎖住 cookie 資料庫。"
-            f"請完全關閉 {browser}（包含背景執行的程序）後再試；還是不行的話，改用 --cookies-from-browser firefox，"
-            "或用瀏覽器擴充功能匯出 cookies.txt 後改用 --cookies cookies.txt。"
-        )
-    return f"讀不到 {browser} 的 cookies：{message}"
+        return tr("blocked.browserLocked", browser=browser)
+    return tr("blocked.browserUnreadable", browser=browser, detail=message)
 
 
 def _bot_check_hint(uses_cookies: bool) -> str:
     if uses_cookies:
-        return "YouTube 要求登入驗證，用了 cookies 仍然被擋。請確認那個瀏覽器已經登入 YouTube，或重新匯出 cookies 後再試。"
-    return "YouTube 要求登入驗證，這台電腦目前無法下載。請加上 --cookies-from-browser firefox（換成你登入 YouTube 的瀏覽器）再試。"
+        return tr("blocked.botCheckWithCookies")
+    return tr("blocked.botCheck")
 
 
 def _clean(message: str) -> str:
@@ -186,13 +182,13 @@ def _reason(message: str) -> str:
     """把 yt-dlp 的錯誤換成使用者看得懂的說法。"""
     lowered = message.lower()
     if "private video" in lowered:
-        return "影片設成私人"
+        return tr("failure.private")
     if "video unavailable" in lowered or "has been removed" in lowered:
-        return "影片已刪除或無法觀看"
+        return tr("failure.removed")
     if "not available in your country" in lowered or "geo restrict" in lowered:
-        return "影片在你的地區無法觀看"
+        return tr("failure.region")
     if "sign in to confirm your age" in lowered:
-        return "影片有年齡限制"
+        return tr("failure.age")
     if "unable to download" in lowered or "timed out" in lowered or "connection" in lowered:
-        return "網路錯誤"
+        return tr("failure.network")
     return message

@@ -12,6 +12,8 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import font, ttk
 
+from critshowcase import l10n
+
 ASSETS = Path(__file__).parent / "assets"
 
 BG = "#f3f5f9"
@@ -35,12 +37,20 @@ LINK = "#0f6ca6"
 # 標題列下緣的軌跡：滑鍵藍 → 箭頭漸層 → AIR 綠，順序不能反
 TRAIL = ("#1590db", "#0e99c2", "#0aa3a6", "#0ea77e", "#1ea656", "#2ea324")
 
-# 有的話用微軟正黑體：Windows 預設字型配中文時字距、粗細都不一致
-FAMILIES = ("Microsoft JhengHei UI", "PingFang TC", "Noto Sans CJK TC")
+# 各語言優先用的字型：Windows 預設字型配中文時字距、粗細都不一致，漢字也要照語言的字形。
+# 中文 Windows 的系統預設字型就是正黑體，所以英文也要指定；都沒有時用系統預設字型
+FAMILIES = {
+    "zh": ("Microsoft JhengHei UI", "PingFang TC", "Noto Sans CJK TC"),
+    "ja": ("Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Noto Sans CJK JP"),
+    "ko": ("Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR"),
+    "en": ("Segoe UI",),
+}
 
 _scale = 1.0
 # Font、PhotoImage 物件被回收時 Tk 會一起刪掉字型、圖片，要留著參照
 _kept: list[object] = []
+# 各具名字型原本的字型：切換語言時，新語言沒有指定的字型就換回來
+_system_families: dict[str, str] = {}
 
 
 def px(pixels: float) -> int:
@@ -107,11 +117,11 @@ def apply(root: tk.Misc) -> None:
 
 def _fonts(root: tk.Misc) -> None:
     available = set(font.families(root))
-    family = next((name for name in FAMILIES if name in available), None)
+    family = next((name for name in FAMILIES[l10n.current()] if name in available), None)
     for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
         named = font.nametofont(name, root)
-        if family:
-            named.configure(family=family)
+        system = _system_families.setdefault(name, named.cget("family"))
+        named.configure(family=family or system)
         named.configure(size=_pt(10))
     base = font.nametofont("TkDefaultFont", root)
     _named(root, "CritTitle", base, size=_pt(14), weight="bold")
@@ -147,6 +157,23 @@ def _base(style: ttk.Style) -> None:
     style.configure("Title.TLabel", background=HEADER, foreground="#ffffff", font="CritTitle")
     style.configure("Subtitle.TLabel", background=HEADER, foreground=HEADER_MUTED, font="CritSubtitle")
     style.configure("Divider.TFrame", background="#34313f")
+    style.configure(
+        "Header.TMenubutton",
+        background=HEADER,
+        foreground="#ffffff",
+        arrowcolor=HEADER_MUTED,
+        width=0,
+        bordercolor="#34313f",
+        lightcolor=HEADER,
+        darkcolor=HEADER,
+        padding=(px(10), px(4)),
+    )
+    style.map(
+        "Header.TMenubutton",
+        background=[("disabled", HEADER), ("active", "#25232d")],
+        foreground=[("disabled", HEADER_MUTED)],
+        bordercolor=[("focus", ACCENT)],
+    )
     style.configure("Card.TFrame", background=CARD, bordercolor=BORDER, lightcolor=CARD, darkcolor=CARD, relief="solid", borderwidth=1)
     style.configure("Card.TLabel", background=CARD)
     style.configure("CardHeading.TLabel", background=CARD, font="CritHeading")
