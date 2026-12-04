@@ -8,9 +8,18 @@ from pathlib import Path
 
 import pytest
 
+from critshowcase import l10n
+
 # 測試用小尺寸輸出，跑得快；影片框照 1920×1080 的比例縮小（40, 88, 1280, 720 → 約 1/6）
 W, H = 320, 180
 BOX = {"x": 8, "y": 16, "w": 192, "h": 108}
+
+
+@pytest.fixture(autouse=True)
+def chinese(monkeypatch):
+    """測試比對的是繁中訊息，不受這台電腦的語言影響。"""
+    monkeypatch.setenv(l10n.ENV, "zh")
+    l10n.use("zh")
 
 
 def write_png(path: Path, width: int, height: int, color, hole: dict | None = None) -> None:

@@ -11,7 +11,8 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-NOT_PROJECT = "這不是 CRITLOG 的影片專案。"
+from critshowcase.l10n import tr
+
 YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 TRANSITIONS = ("cut", "crossfade")
 
@@ -65,7 +66,7 @@ def load_project(path: Path, workdir: Path | None = None) -> Project:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ProjectError(NOT_PROJECT) from error
+        raise ProjectError(tr("project.notProject")) from error
     return _parse(data, path.parent)
 
 
@@ -73,11 +74,11 @@ def _load_zip(path: Path, workdir: Path) -> Project:
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
         if "project.json" not in names:
-            raise ProjectError(f"{path.name} 裡沒有 project.json，請用 CRITShowCase 匯出的 zip。")
+            raise ProjectError(tr("project.noJson", name=path.name))
         try:
             data = json.loads(archive.read("project.json").decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise ProjectError(NOT_PROJECT) from error
+            raise ProjectError(tr("project.notProject")) from error
         _check_header(data)
         # 只解出段落用到的畫面，名稱先驗證過，不會寫到 workdir 以外
         for segment in data.get("segments") or []:
@@ -89,9 +90,9 @@ def _load_zip(path: Path, workdir: Path) -> Project:
 
 def _check_header(data) -> None:
     if not isinstance(data, dict) or data.get("createdWith") != "critlog.me":
-        raise ProjectError(NOT_PROJECT)
+        raise ProjectError(tr("project.notProject"))
     if data.get("schema") != 1:
-        raise ProjectError(f"看不懂這個影片專案的版本（schema {data.get('schema')}），請更新 critshowcase。")
+        raise ProjectError(tr("project.newerSchema", schema=data.get("schema")))
 
 
 def _parse(data, base: Path) -> Project:
@@ -99,7 +100,7 @@ def _parse(data, base: Path) -> Project:
     output = _output(data.get("output"))
     segments = data.get("segments")
     if not isinstance(segments, list) or not segments:
-        raise ProjectError(NOT_PROJECT)
+        raise ProjectError(tr("project.notProject"))
     return Project(output=output, segments=[_segment(s, base) for s in segments])
 
 
@@ -112,7 +113,7 @@ def _output(value) -> Output:
         and _number(value.get("transitionSeconds"))
         and value["transitionSeconds"] >= 0
     ):
-        raise ProjectError(NOT_PROJECT)
+        raise ProjectError(tr("project.notProject"))
     return Output(value["width"], value["height"], value["transition"], float(value["transitionSeconds"]))
 
 
@@ -125,10 +126,10 @@ def _segment(value, base: Path) -> Segment:
         and _number(value.get("seconds"))
         and value["seconds"] > 0
     ):
-        raise ProjectError(NOT_PROJECT)
+        raise ProjectError(tr("project.notProject"))
     frame = base / value["frame"]
     if not frame.is_file():
-        raise ProjectError(f"找不到畫面檔：{value['frame']}")
+        raise ProjectError(tr("project.frameMissing", name=value["frame"]))
     if value["kind"] != "song":
         return Segment(value["kind"], frame, float(value["seconds"]))
     return Segment("song", frame, float(value["seconds"]), _box(value.get("videoBox")), _clip(value.get("clip", ...)))
@@ -136,7 +137,7 @@ def _segment(value, base: Path) -> Segment:
 
 def _box(value) -> Box:
     if not (isinstance(value, dict) and all(_int(value.get(k)) for k in "xy") and all(_positive_int(value.get(k)) for k in "wh")):
-        raise ProjectError(NOT_PROJECT)
+        raise ProjectError(tr("project.notProject"))
     return Box(value["x"], value["y"], value["w"], value["h"])
 
 
@@ -150,7 +151,7 @@ def _clip(value) -> Clip | None:
         and _number(value.get("start"))
         and value["start"] >= 0
     ):
-        raise ProjectError(NOT_PROJECT)
+        raise ProjectError(tr("project.notProject"))
     return Clip(value["youtubeId"], float(value["start"]))
 
 

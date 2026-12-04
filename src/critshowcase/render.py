@@ -14,6 +14,7 @@ from typing import Literal
 
 from critshowcase import ffmpeg
 from critshowcase.download import Downloader, DownloadError, YtDlpDownloader
+from critshowcase.l10n import tr
 from critshowcase.project import Project, Segment
 
 FPS = 60
@@ -74,7 +75,8 @@ def render(
         steps = len(wanted) + len(project.segments) + 1
         for n, (index, segment) in enumerate(wanted, start=1):
             assert segment.clip is not None and downloader is not None
-            report_progress(Progress("download", n, len(wanted), n - 1, steps, f"下載片段 {n} / {len(wanted)}：{segment.clip.youtube_id}"))
+            message = tr("progress.download", current=n, total=len(wanted), id=segment.clip.youtube_id)
+            report_progress(Progress("download", n, len(wanted), n - 1, steps, message))
             try:
                 clip_files[index] = downloader.fetch(segment.clip, segment.seconds, clips_dir)
             except DownloadError as error:
@@ -82,24 +84,25 @@ def render(
 
         parts = []
         for index, segment in enumerate(project.segments):
-            report_progress(Progress("compose", index + 1, len(project.segments), len(wanted) + index, steps, f"合成段落 {index + 1} / {len(project.segments)}"))
+            message = tr("progress.compose", current=index + 1, total=len(project.segments))
+            report_progress(Progress("compose", index + 1, len(project.segments), len(wanted) + index, steps, message))
             part = Path(tmp) / f"{index:03d}.mkv"
             if index in clip_files and segment.clip:
                 try:
                     _clip_segment(project, segment, clip_files[index], part)
                 except ffmpeg.RenderError:
-                    failures[index] = Failure(index + 1, segment.clip.youtube_id, "片段檔案無法讀取（可以加上 --refresh 重新下載）")
+                    failures[index] = Failure(index + 1, segment.clip.youtube_id, tr("failure.unreadable"))
             if index not in clip_files or index in failures:
                 _static_segment(project, segment, part)
             parts.append(part)
 
-        report_progress(Progress("join", 1, 1, steps - 1, steps, "輸出 mp4"))
+        report_progress(Progress("join", 1, 1, steps - 1, steps, tr("progress.join")))
         # 先寫到暫存檔，完成才換上去，失敗時不留下半成品
         partial = Path(tmp) / "output.mp4"
         _join(project, parts, partial)
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(partial, output)
-    report_progress(Progress("done", 1, 1, steps, steps, f"完成：{output}"))
+    report_progress(Progress("done", 1, 1, steps, steps, tr("progress.done", path=output)))
     return RenderReport([failures[i] for i in sorted(failures)])
 
 

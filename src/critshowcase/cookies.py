@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from critshowcase.cache import default_cache_dir
+from critshowcase.l10n import tr
 
 FILENAME = "cookies.txt"
 # 匯入時間另外記：yt-dlp 每次結束都會把換過的 cookies 寫回 cookies.txt，修改時間不等於匯入時間
@@ -94,19 +95,16 @@ def _check(source: Path) -> None:
     from yt_dlp.cookies import YoutubeDLCookieJar
 
     if not source.is_file():
-        raise CookieError(f"找不到 cookies 檔：{source}")
+        raise CookieError(tr("cookies.missing", path=source))
     jar = YoutubeDLCookieJar(str(source))
     try:
         jar.load()
     except (LoadError, UnicodeDecodeError, ValueError) as error:
-        raise CookieError(f"{source.name} 不是 Netscape 格式的 cookies.txt（JSON 格式不行），請用瀏覽器擴充功能重新匯出。") from error
+        raise CookieError(tr("cookies.notNetscape", name=source.name)) from error
     except OSError as error:
-        raise CookieError(f"讀不了 {source.name}：{error}") from error
+        raise CookieError(tr("cookies.unreadable", name=source.name, detail=error)) from error
     domains = {cookie.domain.lstrip(".") for cookie in jar}
     if not domains:
-        raise CookieError(f"{source.name} 裡沒有任何 cookie。請確認是瀏覽器擴充功能匯出的 Netscape 格式 cookies.txt。")
+        raise CookieError(tr("cookies.empty", name=source.name))
     if not any(domain == "youtube.com" or domain.endswith(".youtube.com") for domain in domains):
-        raise CookieError(
-            f"{source.name} 裡沒有 youtube.com 的 cookies。"
-            "匯出時要停在 YouTube 的網頁上（例如 youtube.com/robots.txt），匯出這個網站的 cookies。"
-        )
+        raise CookieError(tr("cookies.noYouTube", name=source.name))

@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from critshowcase import tools
+from critshowcase.l10n import tr
 
 
 class ToolMissing(Exception):
@@ -19,8 +20,6 @@ class RenderError(Exception):
 # 打包版的 GUI 沒有 console：每次呼叫 ffmpeg 都會閃出一個黑色視窗，要明確叫 Windows 不要開
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-FFMPEG_HINT = "找不到 ffmpeg。請先安裝 ffmpeg（https://ffmpeg.org/download.html），並確認在命令列輸入 ffmpeg 可以執行。"
-
 
 def require_ffmpeg() -> None:
     _tool("ffmpeg")
@@ -30,7 +29,7 @@ def require_ffmpeg() -> None:
 def _tool(name: str) -> str:
     path = tools.find(name)
     if path is None:
-        raise ToolMissing(tools.missing_hint(name, FFMPEG_HINT))
+        raise ToolMissing(tools.missing_hint(name, tr("tool.ffmpegHint")))
     return path
 
 
@@ -60,4 +59,4 @@ def run(args: list[str], cwd: Path | None = None) -> None:
         capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW, cwd=cwd,
     )
     if result.returncode != 0:
-        raise RenderError(f"ffmpeg 失敗：{result.stderr.strip()[-2000:]}")
+        raise RenderError(tr("tool.ffmpegFailed", detail=result.stderr.strip()[-2000:]))

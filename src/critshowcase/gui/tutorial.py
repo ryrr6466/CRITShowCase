@@ -1,7 +1,7 @@
 """教學視窗：安裝擴充功能，在無痕視窗登入 YouTube 後匯出 cookies.txt。
 
 步驟依 yt-dlp wiki 的 FAQ（How do I pass cookies to yt-dlp）與 Extractors（Exporting YouTube cookies）。
-瀏覽器或 YouTube 改版時，只要改這個檔案上半部的 BROWSERS 與 COMMON。
+瀏覽器或 YouTube 改版時，要改這個檔案的 BROWSERS 與各語言字串表的 tutorial.*。
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from tkinter import font, ttk
 
 from critshowcase.gui import theme
 from critshowcase.gui.theme import px
+from critshowcase.l10n import tr
 
 ROBOTS = "https://www.youtube.com/robots.txt"
 WIKI = "https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies"
@@ -21,74 +22,57 @@ WIKI = "https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cooki
 
 @dataclass(frozen=True)
 class Browser:
-    tab: str
+    # 字串表裡這個瀏覽器的說明：tutorial.<key>.tab、window（怎麼稱呼無痕視窗）、allow（怎麼讓擴充功能在無痕視窗執行）、warning
+    key: str
     extension: str
     store_url: str
-    # 這個瀏覽器怎麼稱呼無痕視窗、怎麼打開
-    private_window: str
+    # 打開無痕視窗的快捷鍵
     shortcut: str
-    # 讓擴充功能可以在無痕視窗執行
-    allow_private: str
-    warning: str | None = None
+    has_warning: bool = False
 
 
 BROWSERS = [
     Browser(
-        tab="Chrome／Edge",
+        key="chromium",
         extension="Get cookies.txt LOCALLY",
         store_url="https://chrome.google.com/webstore/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc",
-        private_window="無痕視窗（Edge 叫 InPrivate 視窗）",
         shortcut="Ctrl+Shift+N",
-        allow_private=(
-            "Chrome：在網址列輸入 chrome://extensions，找到 Get cookies.txt LOCALLY 按「詳細資料」，開啟「在無痕模式中允許」。\n"
-            "Edge：在網址列輸入 edge://extensions，找到 Get cookies.txt LOCALLY 按「詳細資料」，勾選「在 InPrivate 中允許」。"
-        ),
-        warning=(
-            "請認明名稱最後有 LOCALLY。另一個名字只差一個字的「Get cookies.txt」被回報是惡意程式、已經從商店下架；"
-            "以前裝過的話請立刻移除。Edge 也可以直接從 Chrome 線上應用程式商店安裝（第一次會問要不要允許其他商店的擴充功能）。"
-        ),
+        has_warning=True,
     ),
     Browser(
-        tab="Firefox",
+        key="firefox",
         extension="cookies.txt",
         store_url="https://addons.mozilla.org/firefox/addon/cookies-txt/",
-        private_window="隱私視窗",
         shortcut="Ctrl+Shift+P",
-        allow_private="打開「附加元件與佈景主題」（Ctrl+Shift+A），點 cookies.txt，在「在隱私視窗中執行」選「允許」。",
     ),
 ]
-
-COMMON = {
-    "why": (
-        "為什麼要用無痕視窗？YouTube 會一直更換一般視窗裡的登入 cookies，從一般視窗匯出的 cookies 很快就會失效。"
-        "在無痕視窗登入、匯出後立刻關掉，那組 cookies 就不會再被瀏覽器換掉，可以用比較久。"
-    ),
-    "account": "建議用分身帳號登入：YouTube 可能會暫時或永久停用被拿來下載影片的帳號。",
-    "secret": "cookies.txt 等於你的 YouTube 登入狀態，拿到它的人就能用你的帳號。不要傳給別人，匯入後可以把原始檔刪掉。",
-    "expired": "之後又出現「YouTube 要求登入驗證」，就是 cookies 失效了，照同樣的步驟重新匯出、匯入一次即可。",
-}
 
 
 def steps(browser: Browser, platform: str = sys.platform) -> list[str]:
     """編號步驟；網址以 {link:文字|網址} 標出。快捷鍵照 Windows 寫，macOS 換成 Cmd。"""
+    window = tr(f"tutorial.{browser.key}.window")
     lines = [
-        f"安裝擴充功能「{browser.extension}」：{{link:打開擴充功能頁面|{browser.store_url}}}",
-        f"讓它可以在{browser.private_window}執行。\n{browser.allow_private}",
-        f"開一個新的{browser.private_window}（{browser.shortcut}），登入 YouTube。先把其他{browser.private_window}都關掉。",
-        f"在同一個分頁打開 {{link:{ROBOTS}|{ROBOTS}}}，停在這一頁；{browser.private_window}裡只留這一個分頁。",
-        f"點瀏覽器右上角的「{browser.extension}」擴充功能，匯出目前網站（youtube.com）的 cookies，存成 cookies.txt。",
-        f"立刻關掉整個{browser.private_window}，之後不要再打開這個登入工作階段。",
-        "回到這裡匯入 cookies.txt：",
+        tr("tutorial.stepInstall", extension=browser.extension, link=_link(tr("tutorial.openStore"), browser.store_url)),
+        tr("tutorial.stepAllow", window=window, how=tr(f"tutorial.{browser.key}.allow")),
+        tr("tutorial.stepLogin", window=window, shortcut=browser.shortcut),
+        tr("tutorial.stepRobots", window=window, link=_link(ROBOTS, ROBOTS)),
+        tr("tutorial.stepExport", extension=browser.extension),
+        tr("tutorial.stepClose", window=window),
+        tr("tutorial.stepImport"),
     ]
     if platform == "darwin":
         return [line.replace("Ctrl+", "Cmd+") for line in lines]
     return lines
 
 
+def _link(label: str, url: str) -> str:
+    return f"{{link:{label}|{url}}}"
+
+
 class TutorialWindow:
     def __init__(self, parent: tk.Misc, on_import: Callable[[tk.Misc], None]) -> None:
         self.window = tk.Toplevel(parent)
-        self.window.title("怎麼匯出 YouTube cookies")
+        self.window.title(tr("tutorial.title"))
         self.window.geometry(f"{px(660)}x{px(640)}")
         self.window.minsize(px(480), px(400))
         self.window.configure(background=theme.BG)
@@ -96,7 +80,7 @@ class TutorialWindow:
         notebook = ttk.Notebook(self.window, padding=px(12))
         notebook.pack(fill="both", expand=True)
         for browser in BROWSERS:
-            notebook.add(self._page(notebook, browser), text=browser.tab)
+            notebook.add(self._page(notebook, browser), text=tr(f"tutorial.{browser.key}.tab"))
 
     def lift(self) -> None:
         self.window.deiconify()
@@ -145,10 +129,10 @@ class TutorialWindow:
         text.tag_bind("link", "<Enter>", lambda event: text.configure(cursor="hand2"))
         text.tag_bind("link", "<Leave>", lambda event: text.configure(cursor="arrow"))
 
-        text.insert("end", "出片前請先用瀏覽器擴充功能匯出 YouTube 的 cookies.txt，再匯入 CRITShowCase。\n", "heading")
-        text.insert("end", COMMON["why"] + "\n\n", "note")
-        if browser.warning:
-            text.insert("end", "⚠ " + browser.warning + "\n\n", "warning")
+        text.insert("end", tr("tutorial.heading") + "\n", "heading")
+        text.insert("end", tr("tutorial.why") + "\n\n", "note")
+        if browser.has_warning:
+            text.insert("end", "⚠ " + tr(f"tutorial.{browser.key}.warning") + "\n\n", "warning")
         for number, step in enumerate(steps(browser), start=1):
             start = text.index("end-1c")
             text.insert("end", f"{number}. ", "number")
@@ -159,13 +143,13 @@ class TutorialWindow:
             first, last = int(start.split(".")[0]), int(text.index("end-1c").split(".")[0]) - 1
             for line in range(first + 1, last + 1):
                 text.tag_add("substep", f"{line}.0", f"{line}.end")
-        button = ttk.Button(text, text="匯入 cookies.txt…", command=lambda: self.on_import(self.window))
+        button = ttk.Button(text, text=tr("app.importCookies"), command=lambda: self.on_import(self.window))
         text.window_create("end", window=button, padx=px(22))
         text.insert("end", "\n\n")
-        for key in ("account", "secret", "expired"):
-            text.insert("end", "・" + COMMON[key] + "\n", "note")
-        text.insert("end", "\n詳細說明（英文）：", "note")
-        self._insert_with_links(text, f"{{link:yt-dlp wiki|{WIKI}}}")
+        for note in (tr("tutorial.account"), tr("tutorial.secret"), tr("tutorial.expired")):
+            text.insert("end", "• " + note + "\n", "note")
+        text.insert("end", "\n" + tr("tutorial.more"), "note")
+        self._insert_with_links(text, _link("yt-dlp wiki", WIKI))
         text.configure(state="disabled")
         return page
 
