@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 from critshowcase import ffmpeg
-from critshowcase.download import Downloader, DownloadError, YtDlpDownloader
+from critshowcase.download import ClipFile, Downloader, DownloadError, YtDlpDownloader
 from critshowcase.l10n import tr
 from critshowcase.project import Project, Segment
 
@@ -70,7 +70,7 @@ def render(
         clips_dir = Path(tmp) / "clips"
         clips_dir.mkdir()
 
-        clip_files: dict[int, Path] = {}
+        clip_files: dict[int, ClipFile] = {}
         wanted = [(i, s) for i, s in enumerate(project.segments) if s.clip]
         steps = len(wanted) + len(project.segments) + 1
         for n, (index, segment) in enumerate(wanted, start=1):
@@ -120,12 +120,15 @@ def _static_segment(project: Project, segment: Segment, part: Path) -> None:
     ])
 
 
-def _clip_segment(project: Project, segment: Segment, clip_file: Path, part: Path) -> None:
-    """片段縮放進影片框（保持比例、置中、補黑邊），畫面疊在上面；片段不夠長就停在最後一格。"""
+def _clip_segment(project: Project, segment: Segment, clip: ClipFile, part: Path) -> None:
+    """片段縮放進影片框（保持比例、置中、補黑邊），畫面疊在上面；片段不夠長就停在最後一格。
+
+    檔案從 clip.offset 秒開始用（快取給較長的舊片段時大於 0）。
+    """
     assert segment.video_box is not None
     w, h, s = project.output.width, project.output.height, segment.seconds
     box = segment.video_box
-    audio = ffmpeg.has_audio(clip_file)
+    audio = ffmpeg.has_audio(clip.path)
     filters = [
         f"[1:v]scale={box.w}:{box.h}:force_original_aspect_ratio=decrease,setsar=1,fps={FPS}[c]",
         # eof_action=repeat：片段放完後停在最後一格
@@ -135,7 +138,7 @@ def _clip_segment(project: Project, segment: Segment, clip_file: Path, part: Pat
     ]
     if audio:
         # 片段頭尾固定淡入淡出；片段比段落短時，在片段自己的結尾淡出
-        length = min(s, ffmpeg.duration(clip_file) or s)
+        length = min(s, (ffmpeg.duration(clip.path) or clip.offset + s) - clip.offset)
         fade = min(AUDIO_FADE, length / 4)
         filters.append(
             f"[1:a]aresample={SAMPLE_RATE},aformat=channel_layouts=stereo,"
@@ -143,7 +146,8 @@ def _clip_segment(project: Project, segment: Segment, clip_file: Path, part: Pat
         )
     ffmpeg.run([
         *_background(w, h, s),
-        "-t", str(s), "-i", str(clip_file),
+        # -ss 放在 -i 前面：畫面與聲音一起跳，重新編碼時會準確落在那一格
+        *(["-ss", f"{clip.offset:.6f}"] if clip.offset else []), "-t", str(s), "-i", str(clip.path),
         *_frame_input(segment, s),
         *([] if audio else _silence(s)),
         "-filter_complex", ";".join(filters),
