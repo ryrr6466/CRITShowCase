@@ -1,9 +1,11 @@
 """seam：render(project, output, downloader=…) 從頭到尾的合成，用 ffprobe 與抽樣像素檢查成品（spec §8.3）。"""
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from conftest import BOX, CLIP, COLORS, H, W, FakeDownloader, close, duration, intro, mean_volume, outro, pixel, probe, song
+from critshowcase.download import ClipFile
 from critshowcase.project import load_project
 from critshowcase import render as render_module
 from critshowcase.render import JOIN_BATCH, render
@@ -95,6 +97,35 @@ def test_long_clip_is_cut_to_segment_seconds(make_project, tmp_path):
 
     assert duration(out) == pytest.approx(6, abs=0.15)
     assert mean_volume(out, 3.3, 2.4) < -80
+
+
+def test_clip_cut_from_a_longer_file_starts_at_its_offset(make_project, tmp_path):
+    """快取給的是較長的舊片段時，從 offset 開始放；前 2 秒是黑底、靜音，之後才是這一段要的白底、有聲音。"""
+    longer = tmp_path / "longer.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error",
+         "-f", "lavfi", "-i", "color=black:s=160x90:r=30:d=2", "-f", "lavfi", "-i", "color=white:s=160x90:r=30:d=4",
+         "-f", "lavfi", "-i", "sine=frequency=440:d=6",
+         "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v];[2:a]volume=0:enable='lt(t,2)'[a]",
+         "-map", "[v]", "-map", "[a]", "-pix_fmt", "yuv420p", str(longer)],
+        check=True, capture_output=True,
+    )
+
+    class Longer:
+        def fetch(self, clip, seconds, dest):
+            return ClipFile(longer, 2.0)
+
+    project = load_project(make_project([song(1, seconds=4, clip=CLIP)]))
+    out = tmp_path / "out.mp4"
+
+    render(project, out, downloader=Longer())
+
+    assert duration(out) == pytest.approx(4, abs=0.15)
+    assert close(pixel(out, 0.04, *BOX_CENTER), WHITE)
+    assert close(pixel(out, 3.9, *BOX_CENTER), WHITE)
+    assert mean_volume(out, 0.6, 1) > -40
+    # 淡出照切下來的長度算：結尾比中間小聲
+    assert mean_volume(out, 3.8, 0.2) < mean_volume(out, 2, 1) - 3
 
 
 def test_clip_without_audio_is_silent(make_project, tmp_path):

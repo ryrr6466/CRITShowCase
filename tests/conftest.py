@@ -165,7 +165,7 @@ class FakeDownloader:
         self.calls = []
 
     def fetch(self, clip, seconds, dest):
-        from critshowcase.download import DownloadBlocked, DownloadError
+        from critshowcase.download import ClipFile, DownloadBlocked, DownloadError
 
         self.calls.append((clip.youtube_id, clip.start, seconds))
         if self.blocked:
@@ -175,7 +175,7 @@ class FakeDownloader:
         if clip.youtube_id in self.corrupt:
             path = Path(dest) / f"{clip.youtube_id}.mp4"
             path.write_bytes(b"not a video")
-            return path
+            return ClipFile(path)
         length = self.length or seconds
         w, h = self.size
         path = Path(dest) / f"{clip.youtube_id}-{len(self.calls)}.mp4"
@@ -183,7 +183,7 @@ class FakeDownloader:
         if self.audio:
             args += ["-f", "lavfi", "-i", f"sine=frequency=440:d={length}"]
         subprocess.run([*args, "-pix_fmt", "yuv420p", "-shortest", str(path)], check=True, capture_output=True)
-        return path
+        return ClipFile(path)
 
 
 CLIP = {"youtubeId": "dQw4w9WgXcQ", "start": 12.0}

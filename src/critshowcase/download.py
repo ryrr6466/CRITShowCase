@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -26,9 +27,17 @@ class DownloadBlocked(Exception):
     """整台電腦都下載不了（讀不到 cookies、YouTube 要求登入驗證），中斷整支影片。訊息直接顯示給使用者。"""
 
 
+@dataclass(frozen=True)
+class ClipFile:
+    """下載好的片段檔；檔案的 offset 秒是 clip.start 的畫面（從較長的舊片段切出來時大於 0）。"""
+
+    path: Path
+    offset: float = 0.0
+
+
 class Downloader(Protocol):
-    def fetch(self, clip: Clip, seconds: float, dest: Path) -> Path:
-        """把片段的那一段存進 dest 資料夾，回傳檔案路徑；檔案從 0 秒開始就是 clip.start 的畫面。"""
+    def fetch(self, clip: Clip, seconds: float, dest: Path) -> ClipFile:
+        """把片段的那一段存進 dest 資料夾。"""
         ...
 
 
@@ -82,7 +91,7 @@ class YtDlpDownloader:
         elif cookies:
             _check_cookie_file(cookies, verbose)
 
-    def fetch(self, clip: Clip, seconds: float, dest: Path) -> Path:
+    def fetch(self, clip: Clip, seconds: float, dest: Path) -> ClipFile:
         from yt_dlp import YoutubeDL
         from yt_dlp.utils import YoutubeDLError, download_range_func
 
@@ -114,7 +123,7 @@ class YtDlpDownloader:
         path = Path(downloads[0]["filepath"]) if downloads else None
         if path is None or not path.is_file():
             raise DownloadError(tr("failure.fileMissing"))
-        return path
+        return ClipFile(path)
 
 
 def _tool_options() -> dict[str, object]:
