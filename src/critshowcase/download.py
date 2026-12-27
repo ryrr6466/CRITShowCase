@@ -81,6 +81,7 @@ class YtDlpDownloader:
             import yt_dlp  # noqa: F401
         except ImportError as error:
             raise ToolMissing(tools.missing_hint("yt-dlp", tr("tool.ytDlpHint"))) from error
+        _check_ffmpeg()
         self.verbose = verbose
         self.uses_cookies = bool(cookies_from_browser or cookies)
         self.cookie_file = cookies
@@ -95,6 +96,7 @@ class YtDlpDownloader:
         from yt_dlp import YoutubeDL
         from yt_dlp.utils import YoutubeDLError, download_range_func
 
+        _use_bundled_ffmpeg()
         options = {
             # 1080p 以內畫質最好的影像＋聲音
             "format": "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b",
@@ -126,15 +128,38 @@ class YtDlpDownloader:
         return ClipFile(path)
 
 
+def _bundled_ffmpeg_dir() -> str | None:
+    """打包版附的 ffmpeg 所在的資料夾；給資料夾，yt-dlp 才會在同一處找 ffprobe。"""
+    ffmpeg = tools.find("ffmpeg") if tools.is_frozen() else None
+    return str(Path(ffmpeg).parent) if ffmpeg else None
+
+
+def _use_bundled_ffmpeg() -> None:
+    """yt-dlp 判斷「能不能只下載一段」時不看 ffmpeg_location 選項，只看這個變數（yt-dlp 的命令列也是自己設它）；
+    沒設的話，電腦上沒另外裝 ffmpeg 就每個片段都失敗。ContextVar 每個執行緒各一份，要在下載的執行緒裡設。
+    """
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+
+    FFmpegPostProcessor._ffmpeg_location.set(_bundled_ffmpeg_dir())
+
+
+def _check_ffmpeg() -> None:
+    """yt-dlp 用不到 ffmpeg 的話每個片段都會失敗，在下載第一個之前就說。"""
+    from yt_dlp.downloader.external import FFmpegFD
+
+    _use_bundled_ffmpeg()
+    if not FFmpegFD.available():
+        raise ToolMissing(tools.missing_hint("ffmpeg", tr("tool.ffmpegHint")))
+
+
 def _tool_options() -> dict[str, object]:
     """打包版的 ffmpeg、Deno 在 exe 旁邊，yt-dlp 自己找不到，要明確告訴它；pip 版交給 yt-dlp 從 PATH 找。"""
     options: dict[str, object] = {"js_runtimes": JS_RUNTIMES_ON_PATH}
     if not tools.is_frozen():
         return options
-    ffmpeg = tools.find("ffmpeg")
-    if ffmpeg:
-        # 給資料夾，yt-dlp 才會在同一處找 ffprobe
-        options["ffmpeg_location"] = str(Path(ffmpeg).parent)
+    ffmpeg_dir = _bundled_ffmpeg_dir()
+    if ffmpeg_dir:
+        options["ffmpeg_location"] = ffmpeg_dir
     deno = tools.find("deno")
     if deno:
         options["js_runtimes"] = {"deno": {"path": deno}}

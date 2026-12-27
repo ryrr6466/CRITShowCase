@@ -30,6 +30,7 @@ def main() -> None:
     check_gui(gui, env)
     with tempfile.TemporaryDirectory() as tmp:
         check_render(exe, tools, SMOKE / "static.zip", Path(tmp) / "static.mp4", 7, env)
+        check_clip_tools(exe, SMOKE / "youtube.zip", Path(tmp) / "offline.mp4", env)
         if args.youtube:
             check_render(exe, tools, SMOKE / "youtube.zip", Path(tmp) / "youtube.mp4", 4, env)
     print("煙霧測試通過")
@@ -77,6 +78,14 @@ def check_gui(exe: Path, env: dict[str, str]) -> None:
         sys.exit("critshowcase-gui 60 秒內沒有自己關閉（可能跳出了錯誤對話框）")
     if result.returncode != 0:
         sys.exit(f"critshowcase-gui 結束碼 {result.returncode}，應為 0")
+
+
+def check_clip_tools(exe: Path, project: Path, output: Path, env: dict[str, str]) -> None:
+    """yt-dlp 用得到附帶的 ffmpeg。不連網路：代理指到沒人聽的 port，片段一定下載失敗，改成靜態畫面（結束碼 3）；
+    用不到 ffmpeg 的話，下載之前就會以結束碼 1 結束。
+    """
+    offline = {**env, "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"}
+    run(exe, [str(project), "-o", str(output), "--refresh"], offline, expect=3)
 
 
 def check_render(exe: Path, tools: Path, project: Path, output: Path, seconds: float, env: dict[str, str]) -> None:
